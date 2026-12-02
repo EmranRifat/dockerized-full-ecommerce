@@ -14,4 +14,9 @@ type Config struct {
 	DBName    string
 	DBSSLMode string
 	DBTZ      string
+
+	// Redis
+	RedisAddr     string
+	RedisPassword string
+	RedisDB       int
 }

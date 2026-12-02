@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/joho/godotenv"
+	// "github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -15,10 +15,10 @@ var DB *gorm.DB
 
 func InitDB() (*gorm.DB, error) {
 	// Load environment variables from .env file
-	if err := godotenv.Load(); err != nil {
-		fmt.Println("Warning: Error loading .env file")
-	}
-	
+	// if err := godotenv.Load(); err != nil {
+	// 	fmt.Println("Warning: Error loading .env file")
+	// }
+
 	// Get database configuration from environment variables
 	host := os.Getenv("DB_HOST")
 	port := os.Getenv("DB_PORT")
@@ -53,7 +53,6 @@ func InitDB() (*gorm.DB, error) {
 	}
 	fmt.Println("✅ Database migration completed successfully ")
 
-
 	// Seed database with initial data
 	if err := SeedData(DB); err != nil {
 		fmt.Println("Warning: Failed to seed database:", err)
@@ -72,7 +71,6 @@ func GetDB() *gorm.DB {
 func ConnectDB() (*gorm.DB, error) {
 	return InitDB()
 }
-
 
 // Ping checks the database connection
 func Ping(db *gorm.DB) error {

@@ -21,6 +21,10 @@ func Load() (*types.Config, error) {
 		DBName:     getenv("DB_NAME", "ecommerce_db"),
 		DBSSLMode:  getenv("DB_SSLMODE", "disable"),
 		DBTZ:       getenv("DB_TIMEZONE", "Asia/Dhaka"),
+
+		RedisAddr:     getenv("REDIS_ADDR", "localhost:6379"),
+		RedisPassword: os.Getenv("REDIS_PASSWORD"),
+		RedisDB:       getenvInt("REDIS_DB", 0),
 	}
 
 	if cfg.JWTSecret == "" {

@@ -44,15 +44,19 @@ func SeedData(db *gorm.DB) error {
 func SeedProductsFromJSON(db *gorm.DB) error {
 	logger.Success("📦 Seeding products from JSON...")
 
-	// Check if products already exist
-	var count int64
-	if err := db.Model(&models.Product{}).Count(&count).Error; err != nil {
-		return fmt.Errorf("failed to count products: %w", err)
+	// Always keep PostgreSQL primary-key sequence in sync after explicit-ID seeding
+	syncProductSeq := func() error {
+		return db.Exec(
+			`SELECT setval(pg_get_serial_sequence('products', 'id'), COALESCE((SELECT MAX(id) FROM products), 0) + 1, false)`,
+		).Error
 	}
 
-	if count > 0 {
-		logger.Info(fmt.Sprintf("Products already seeded (%d records), skipping...", count))
-		return nil
+	seededImages := map[uint]string{
+		1: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=1200&h=900&fit=crop&crop=center&q=85&auto=format",
+		2: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=1200&h=900&fit=crop&crop=center&q=85&auto=format",
+		3: "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=1200&h=900&fit=crop&crop=center&q=85&auto=format",
+		4: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&h=900&fit=crop&crop=center&q=85&auto=format",
+		5: "https://images.unsplash.com/photo-1597872200969-2b65d56bd16b?w=1200&h=900&fit=crop&crop=center&q=85&auto=format",
 	}
 
 	// Read JSON file
@@ -68,7 +72,6 @@ func SeedProductsFromJSON(db *gorm.DB) error {
 	}
 	defer file.Close()
 
-	
 	// Decode JSON
 	var productsData []struct {
 		ID          uint    `json:"id"`
@@ -84,14 +87,46 @@ func SeedProductsFromJSON(db *gorm.DB) error {
 		return fmt.Errorf("failed to decode product.json: %w", err)
 	}
 
+	// Check if products already exist
+	var count int64
+	if err := db.Model(&models.Product{}).Count(&count).Error; err != nil {
+		return fmt.Errorf("failed to count products: %w", err)
+	}
+
+	if count > 0 {
+		// Backfill newly added columns on existing seeded rows if still blank
+		for _, p := range productsData {
+			img := seededImages[p.ID]
+			db.Model(&models.Product{}).
+				Where("id = ? AND (thumbnail = '' OR thumbnail IS NULL)", p.ID).
+				Updates(map[string]any{
+					"thumbnail":   img,
+					"category":    p.Category,
+					"description": p.Description,
+					"status":      "active",
+					"stock":       24,
+				})
+		}
+		if err := syncProductSeq(); err != nil {
+			logger.Error("Failed to sync products_id_seq", err)
+		}
+		logger.Info(fmt.Sprintf("Products already seeded (%d records), skipping...", count))
+		return nil
+	}
+
 	// Convert to Product models
 	products := make([]models.Product, len(productsData))
 	for i, p := range productsData {
 		products[i] = models.Product{
-			ID:      p.ID,
-			Name:    p.Name,
-			Price:   p.Price,
-			InStock: true,
+			ID:          p.ID,
+			Name:        p.Name,
+			Price:       p.Price,
+			InStock:     true,
+			Stock:       24,
+			Category:    p.Category,
+			Description: p.Description,
+			Thumbnail:   seededImages[p.ID],
+			Status:      "active",
 		}
 	}
 
@@ -101,6 +136,10 @@ func SeedProductsFromJSON(db *gorm.DB) error {
 		DoNothing: true,
 	}).Create(&products).Error; err != nil {
 		return fmt.Errorf("failed to seed products: %w", err)
+	}
+
+	if err := syncProductSeq(); err != nil {
+		return fmt.Errorf("failed to sync products_id_seq: %w", err)
 	}
 
 	logger.Success(fmt.Sprintf("✅ Successfully seeded %d products", len(products)))

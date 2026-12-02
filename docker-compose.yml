@@ -13,9 +13,29 @@ services:
       APP_PORT: ${APP_PORT:-8080}
       DB_HOST: postgres
       DB_PORT: 5432
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123}
+      REDIS_DB: 0
+    volumes:
+      - backend_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123}
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli --no-auth-warning -a ${REDIS_PASSWORD:-redis123} ping" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   postgres:
     image: postgres:16
@@ -55,8 +75,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: ./ecommerce_frontend
+      dockerfile: dockerfile
     container_name: ecommerce_frontend
     restart: unless-stopped
     ports:
@@ -67,3 +87,4 @@ services:
 volumes:
   ecommerce_db_data:
   pgadmin_data:
+  backend_uploads:

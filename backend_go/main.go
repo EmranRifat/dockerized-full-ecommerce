@@ -3,17 +3,21 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
+
 	"github.com/joho/godotenv"
-	
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/cors"
-	fiberlogger "github.com/gofiber/fiber/v2/middleware/logger"
-	"github.com/gofiber/template/html/v2"
+
+	"go-fiber-api/cache"
 	"go-fiber-api/config"
 	"go-fiber-api/database"
 	"go-fiber-api/logger"
 	"go-fiber-api/routes"
 	"go-fiber-api/security"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
+	fiberlogger "github.com/gofiber/fiber/v2/middleware/logger"
+	"github.com/gofiber/template/html/v2"
 )
 
 func main() {
@@ -42,14 +46,28 @@ func main() {
 	}
 
 	logger.Success("DB Connection OK 👍")
+
+	//================Redis connect=============
+	if err := cache.Connect(
+		cfg.RedisAddr,
+		cfg.RedisPassword,
+		cfg.RedisDB,
+	); err != nil {
+		log.Fatal("Redis connection failed:", err)
+	}
+
+	defer cache.Close()
+
+	log.Println("Redis connected successfully")
 	// Auto migrate
 
 	// Setup HTML Engine
 	engine := html.New("./views", ".html")
 
 	app := fiber.New(fiber.Config{
-		AppName: "Go Fiber API",
-		Views:   engine,
+		AppName:   "Go Fiber API",
+		Views:     engine,
+		BodyLimit: 20 * 1024 * 1024, // 20 MB for product image uploads
 	})
 
 	app.Use(fiberlogger.New())
@@ -60,7 +78,10 @@ func main() {
 		AllowMethods: "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 	}))
 
-
+	if err := os.MkdirAll("./uploads/products", 0755); err != nil {
+		log.Println("⚠️ Failed to create uploads directory:", err)
+	}
+	app.Static("/uploads", "./uploads")
 
 	// Routes
 	app.Get("/api/health", func(c *fiber.Ctx) error {
@@ -73,11 +94,9 @@ func main() {
 	// 	return c.Render("index", fiber.Map{})
 	// })
 
-
 	app.Get("/", func(c *fiber.Ctx) error {
 		return c.SendString("🚀 Go Fiber API running...")
 	})
-
 
 	app.Get("/api/db/ping", func(c *fiber.Ctx) error {
 		if err := database.Ping(db); err != nil {
@@ -86,12 +105,11 @@ func main() {
 		return c.JSON(fiber.Map{"db": "ok"})
 	})
 
-
 	routes.ManageRoutes(app, jwtm, db)
 
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	logger.Success(fmt.Sprintf("🚀Server is running at http://localhost%s", addr))
-	
+
 	if err := app.Listen(addr); err != nil {
 		logger.Error("Failed to start server", err)
 		return

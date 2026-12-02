@@ -26,12 +26,11 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB) {
 	api.Get("/product/:id", controllers.GetProductByIDDB(db))
 
 	// Create
-	api.Post("/product",  controllers.CreateProductDB(db))
-	 
-	// (Optional) protected writes later:
-	// api.Put("/product/:id",   middleware.Protect(jwtm), controllers.UpdateProductDB(db))
-	// api.Patch("/product/:id", middleware.Protect(jwtm), controllers.PatchProductDB(db))
-	// api.Delete("/product/:id",middleware.Protect(jwtm), controllers.DeleteProductDB(db))
+	api.Post("/product", controllers.CreateProductDB(db))
+
+	// Partial update (status, stock, price, etc.) & Delete
+	api.Patch("/product/:id", controllers.PatchProductDB(db))
+	api.Delete("/product/:id", controllers.DeleteProductDB(db))
 
 	// Orders (PUBLIC)
 	api.Get("/orders", handlers.GetAllOrders(db))
