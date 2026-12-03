@@ -117,6 +117,7 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 
 		// Query params
 		q := strings.TrimSpace(c.Query("q", ""))
+		status := strings.ToLower(strings.TrimSpace(c.Query("status", "")))
 		println("Search query:", q)
 		page := c.QueryInt("page", 1)
 		limit := c.QueryInt("limit", 20)
@@ -133,7 +134,11 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 		// Build query
 		tx := db.Model(&models.Product{})
 		if q != "" {
-			tx = tx.Where("LOWER(name) LIKE ?", "%"+strings.ToLower(q)+"%")
+			like := "%" + strings.ToLower(q) + "%"
+			tx = tx.Where("LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(description) LIKE ?", like, like, like)
+		}
+		if status == "pending" || status == "active" || status == "rejected" {
+			tx = tx.Where("LOWER(status) = ?", status)
 		}
 
 		// Count total records
@@ -144,19 +149,27 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Apply pagination and fetch results
-		if err := tx.Order("id ASC").Limit(limit).Offset(offset).Find(&products).Error; err != nil {
+		// Apply pagination and fetch results (pending & newest first)
+		if err := tx.Order("CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC").Limit(limit).Offset(offset).Find(&products).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{
 				"error": "Failed to retrieve products",
 			})
 		}
 
+		totalPages := int((total + int64(limit) - 1) / int64(limit))
+		if totalPages < 1 {
+			totalPages = 1
+		}
+
 		// Response
 		return c.JSON(fiber.Map{
-			"success": true,
-			"count":   len(products),
-			"total":   total,
-			"data":    products,
+			"success":     true,
+			"count":       len(products),
+			"total":       total,
+			"page":        page,
+			"limit":       limit,
+			"total_pages": totalPages,
+			"data":        products,
 		})
 	}
 }
@@ -300,6 +313,19 @@ func CreateProductDB(db *gorm.DB) fiber.Handler {
 
 		if name == "" || price < 0 {
 			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": "name required, price >= 0"})
+		}
+
+		// Prevent duplicate products with the same name (case-insensitive)
+		var existingCount int64
+		if err := db.Model(&models.Product{}).
+			Where("LOWER(TRIM(name)) = ?", strings.ToLower(name)).
+			Count(&existingCount).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "db error"})
+		}
+		if existingCount > 0 {
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{
+				"error": fmt.Sprintf("Product \"%s\" already exists", name),
+			})
 		}
 
 		thumbnailPath, err := resolveIncomingThumbnail(c, rawThumb)

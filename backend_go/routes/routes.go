@@ -35,6 +35,9 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB) {
 	// Orders (PUBLIC)
 	api.Get("/orders", handlers.GetAllOrders(db))
 	api.Get("/orders/:id", handlers.GetOrderByID(db))
+	api.Post("/orders", handlers.CreateOrder(db))
+	api.Patch("/orders/:id", handlers.UpdateOrderStatus(db))
+	api.Delete("/orders/:id", handlers.DeleteOrder(db))
 
 	// -------- Weather (public) --------
 	api.Get("/weather",                    controllers.ListWeatherDB(db))          // list + filters
