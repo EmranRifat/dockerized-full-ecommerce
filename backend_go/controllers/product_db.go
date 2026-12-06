@@ -1,8 +1,14 @@
 package controllers
 
 import (
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"go-fiber-api/cache"
+	"go-fiber-api/models"
+	"go-fiber-api/types"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,10 +18,8 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
-
-	"go-fiber-api/models"
-	"go-fiber-api/types"
 )
 
 var unsafeFilenameRe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
@@ -111,18 +115,56 @@ var (
 	nextID = 4
 )
 
-func ListProductsDB(db *gorm.DB) fiber.Handler {
+const productsCachePrefix = "products:"
+
+// invalidateProductsRedisCache clears cached product list responses in Redis
+// whenever products are created, updated, or deleted.
+func invalidateProductsRedisCache(ctx context.Context, redisClient *redis.Client) {
+	if redisClient == nil {
+		redisClient = cache.Client
+	}
+	if redisClient == nil {
+		return
+	}
+
+	var cursor uint64
+	for {
+		keys, nextCursor, err := redisClient.Scan(ctx, cursor, productsCachePrefix+"*", 100).Result()
+		if err != nil {
+			log.Println("Redis SCAN ERROR:", err)
+			return
+		}
+		if len(keys) > 0 {
+			if err := redisClient.Del(ctx, keys...).Err(); err != nil {
+				log.Println("Redis DEL ERROR:", err)
+			} else {
+				log.Printf("Redis CACHE INVALIDATED: %d product key(s)\n", len(keys))
+			}
+		}
+		cursor = nextCursor
+		if cursor == 0 {
+			break
+		}
+	}
+}
+
+// GET /api/product -> list products with Redis cache-aside (check Redis first, fallback to PostgreSQL)
+func ListProductsWithRedisCache(db *gorm.DB, redisClient *redis.Client) fiber.Handler {
 	return func(c *fiber.Ctx) error {
+		ctx := c.UserContext()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+
 		var products []models.Product
 
 		// Query params
 		q := strings.TrimSpace(c.Query("q", ""))
 		status := strings.ToLower(strings.TrimSpace(c.Query("status", "")))
-		println("Search query:", q)
 		page := c.QueryInt("page", 1)
 		limit := c.QueryInt("limit", 20)
 
-		// Clamp values
+		// Clamp pagination values
 		if page < 1 {
 			page = 1
 		}
@@ -131,17 +173,47 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 		}
 		offset := (page - 1) * limit
 
-		// Build query
+		// Build Redis cache key including all active query filters
+		cacheKey := fmt.Sprintf(
+			"%sq:%s:status:%s:page:%d:limit:%d",
+			productsCachePrefix,
+			strings.ToLower(q),
+			status,
+			page,
+			limit,
+		)
+
+		// 1. Check Redis cache first (nil-safe)
+		if redisClient != nil {
+			cachedData, err := redisClient.Get(ctx, cacheKey).Result()
+			if err == nil {
+				var cachedResponse fiber.Map
+				if json.Unmarshal([]byte(cachedData), &cachedResponse) == nil {
+					log.Println("Redis CACHE HIT:", cacheKey)
+					c.Set("X-Cache", "HIT")
+					return c.JSON(cachedResponse)
+				}
+			} else if err != redis.Nil {
+				log.Println("Redis GET ERROR:", err)
+			}
+		}
+
+		log.Println("Redis CACHE MISS:", cacheKey)
+
+		// 2. Fetch from PostgreSQL
 		tx := db.Model(&models.Product{})
 		if q != "" {
 			like := "%" + strings.ToLower(q) + "%"
-			tx = tx.Where("LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(description) LIKE ?", like, like, like)
+			tx = tx.Where(
+				"LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(description) LIKE ?",
+				like, like, like,
+			)
 		}
 		if status == "pending" || status == "active" || status == "rejected" {
 			tx = tx.Where("LOWER(status) = ?", status)
 		}
 
-		// Count total records
+		// Count total matching records
 		var total int64
 		if err := tx.Count(&total).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{
@@ -149,8 +221,12 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 			})
 		}
 
-		// Apply pagination and fetch results (pending & newest first)
-		if err := tx.Order("CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC").Limit(limit).Offset(offset).Find(&products).Error; err != nil {
+		// Fetch paginated products (pending & newest first)
+		if err := tx.
+			Order("CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC").
+			Limit(limit).
+			Offset(offset).
+			Find(&products).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{
 				"error": "Failed to retrieve products",
 			})
@@ -161,8 +237,8 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 			totalPages = 1
 		}
 
-		// Response
-		return c.JSON(fiber.Map{
+		// 3. Prepare response
+		response := fiber.Map{
 			"success":     true,
 			"count":       len(products),
 			"total":       total,
@@ -170,54 +246,21 @@ func ListProductsDB(db *gorm.DB) fiber.Handler {
 			"limit":       limit,
 			"total_pages": totalPages,
 			"data":        products,
-		})
-	}
-}
-
-// GET /api/product  -> list (with optional ?q= and pagination)
-func ListProductsDB1(db *gorm.DB) fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		var items []models.Product
-
-		// optional filters
-		q := c.Query("q")
-		println("Search query:", q)
-		page, limit := c.QueryInt("page", 1), c.QueryInt("limit", 20)
-		if page < 1 {
-			page = 1
-		}
-		if limit < 1 || limit > 100 {
-			limit = 20
-		}
-		offset := (page - 1) * limit
-
-		tx := db.Model(&models.Product{})
-		if q != "" {
-			tx = tx.Where("name ILIKE ?", "%"+q+"%")
 		}
 
-		if err := tx.Order("id ASC").Limit(limit).Offset(offset).Find(&items).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "db error"})
-		}
-		return c.JSON(items)
-	}
-}
-
-func ListProductsDB2(db *gorm.DB) fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		var products []models.Product
-
-		if err := db.Find(&products).Error; err != nil {
-			return c.Status(500).JSON(fiber.Map{
-				"error": "Failed to retrieve products",
-			})
+		// 4. Store response in Redis for 5 minutes
+		if redisClient != nil {
+			if jsonData, err := json.Marshal(response); err == nil {
+				if err := redisClient.Set(ctx, cacheKey, jsonData, 5*time.Minute).Err(); err != nil {
+					log.Println("Redis SET ERROR:", err)
+				} else {
+					log.Println("Redis CACHE STORED:", cacheKey)
+				}
+			}
 		}
 
-		return c.JSON(fiber.Map{
-			"success": true,
-			"count":   len(products),
-			"data":    products,
-		})
+		c.Set("X-Cache", "MISS")
+		return c.JSON(response)
 	}
 }
 
@@ -347,6 +390,7 @@ func CreateProductDB(db *gorm.DB) fiber.Handler {
 		if err := db.Create(&p).Error; err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": "db error"})
 		}
+		invalidateProductsRedisCache(c.UserContext(), cache.Client)
 
 		// Optional: tell the client where the new resource lives
 		c.Location(fmt.Sprintf("/api/product/%d", p.ID))
@@ -491,6 +535,7 @@ func PatchProductDB(db *gorm.DB) fiber.Handler {
 			if err := db.First(&p, id).Error; err != nil {
 				return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "db error"})
 			}
+			invalidateProductsRedisCache(c.UserContext(), cache.Client)
 		}
 
 		return c.JSON(fiber.Map{
@@ -520,6 +565,7 @@ func DeleteProductDB(db *gorm.DB) fiber.Handler {
 		if err := db.Delete(&p).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to delete product"})
 		}
+		invalidateProductsRedisCache(c.UserContext(), cache.Client)
 
 		// Clean up local uploaded image file if applicable
 		if strings.HasPrefix(p.Thumbnail, "/uploads/products/") {

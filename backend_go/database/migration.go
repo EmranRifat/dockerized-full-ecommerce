@@ -13,6 +13,7 @@ func autoMigrate() error {
 		&models.Product{},
 		&models.Order{},
 		&models.Weather{},
+		&models.APILog{},
 	}
 
 

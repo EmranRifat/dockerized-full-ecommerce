@@ -8,11 +8,12 @@ import (
 	"go-fiber-api/security"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
 
-func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB) {
+func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisClient *redis.Client) {
 	
 	api := app.Group("/api")
 	// Auth (public)
@@ -20,7 +21,7 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB) {
 	api.Post("/auth/login", controllers.LoginDB(jwtm, db))
 	
 	// Products (PUBLIC)
-	api.Get("/product",  controllers.ListProductsDB(db))
+	api.Get("/product", controllers.ListProductsWithRedisCache(db, redisClient))
 
 	// Detail
 	api.Get("/product/:id", controllers.GetProductByIDDB(db))
@@ -43,6 +44,12 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB) {
 	api.Get("/weather",                    controllers.ListWeatherDB(db))          // list + filters
 	api.Get("/weather/:id",                controllers.GetWeatherByIDDB(db))       // by numeric ID
 	api.Get("/weather/division/:division", controllers.GetWeatherByDivisionDB(db)) // by division name
+
+	// -------- API Request/Response Logs --------
+	api.Get("/logs", handlers.GetAPILogs(db))
+	api.Get("/logs/:id", handlers.GetAPILogByID(db))
+	api.Delete("/logs", handlers.ClearAPILogs(db))
+	api.Delete("/logs/:id", handlers.DeleteAPILog(db))
 
 	
 	// Who am I (protected)

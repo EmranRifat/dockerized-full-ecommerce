@@ -11,6 +11,7 @@ import (
 	"go-fiber-api/config"
 	"go-fiber-api/database"
 	"go-fiber-api/logger"
+	"go-fiber-api/middleware"
 	"go-fiber-api/routes"
 	"go-fiber-api/security"
 
@@ -73,10 +74,14 @@ func main() {
 	app.Use(fiberlogger.New())
 
 	app.Use(cors.New(cors.Config{
-		AllowOrigins: "*",
-		AllowHeaders: "Origin, Content-Type, Accept, Authorization",
-		AllowMethods: "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+		AllowOrigins:  "*",
+		AllowHeaders:  "Origin, Content-Type, Accept, Authorization",
+		AllowMethods:  "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+		ExposeHeaders: "X-Cache",
 	}))
+
+	// Persist all /api/* request & response logs to PostgreSQL
+	app.Use(middleware.APILogger(db))
 
 	if err := os.MkdirAll("./uploads/products", 0755); err != nil {
 		log.Println("⚠️ Failed to create uploads directory:", err)
@@ -105,7 +110,7 @@ func main() {
 		return c.JSON(fiber.Map{"db": "ok"})
 	})
 
-	routes.ManageRoutes(app, jwtm, db)
+	routes.ManageRoutes(app, jwtm, db, cache.Client)
 
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	logger.Success(fmt.Sprintf("🚀Server is running at http://localhost%s", addr))
