@@ -10,10 +10,23 @@ import (
 	"time"
 
 	"go-fiber-api/models"
+	"go-fiber-api/realtime"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 )
+
+func publishOrderNotification(db *gorm.DB, hub *realtime.NotificationHub, notif models.Notification) {
+	if notif.CreatedAt.IsZero() {
+		notif.CreatedAt = time.Now()
+	}
+	if db != nil {
+		_ = db.Create(&notif).Error
+	}
+	if hub != nil {
+		hub.BroadcastOrderNotification(notif)
+	}
+}
 
 type createOrderItemInput struct {
 	ID            string `json:"id"`
@@ -64,7 +77,7 @@ func randomHexUpper(nBytes int) string {
 }
 
 // POST /api/orders -> create a new order and persist in PostgreSQL
-func CreateOrder(db *gorm.DB) fiber.Handler {
+func CreateOrder(db *gorm.DB, hub *realtime.NotificationHub) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		var in createOrderInput
 		if err := c.BodyParser(&in); err != nil {
@@ -162,6 +175,19 @@ func CreateOrder(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		publishOrderNotification(db, hub, models.Notification{
+			Type:         "order_created",
+			Title:        "New Order Received",
+			Message:      fmt.Sprintf("%s placed order %s ($%.2f)", order.CustomerName, order.OrderID, order.TotalAmount),
+			OrderID:      order.OrderID,
+			OrderDBID:    order.ID,
+			CustomerName: order.CustomerName,
+			TotalAmount:  order.TotalAmount,
+			Currency:     order.Currency,
+			Status:       order.Status,
+			IsRead:       false,
+		})
+
 		return c.Status(fiber.StatusCreated).JSON(fiber.Map{
 			"success": true,
 			"message": "Order placed successfully",
@@ -231,7 +257,7 @@ func GetAllOrders(db *gorm.DB) fiber.Handler {
 }
 
 // PATCH /api/orders/:id -> update order status in PostgreSQL
-func UpdateOrderStatus(db *gorm.DB) fiber.Handler {
+func UpdateOrderStatus(db *gorm.DB, hub *realtime.NotificationHub) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		rawID := strings.TrimSpace(c.Params("id"))
 		var body struct {
@@ -280,6 +306,7 @@ func UpdateOrderStatus(db *gorm.DB) fiber.Handler {
 			})
 		}
 
+		prevStatus := order.Status
 		if err := db.Model(&order).Update("status", nextStatus).Error; err != nil {
 			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 				"success": false,
@@ -287,6 +314,21 @@ func UpdateOrderStatus(db *gorm.DB) fiber.Handler {
 			})
 		}
 		order.Status = nextStatus
+
+		if prevStatus != nextStatus {
+			publishOrderNotification(db, hub, models.Notification{
+				Type:         "order_status_updated",
+				Title:        "Order Status Updated",
+				Message:      fmt.Sprintf("Order %s (%s) moved from %s to %s", order.OrderID, order.CustomerName, prevStatus, nextStatus),
+				OrderID:      order.OrderID,
+				OrderDBID:    order.ID,
+				CustomerName: order.CustomerName,
+				TotalAmount:  order.TotalAmount,
+				Currency:     order.Currency,
+				Status:       nextStatus,
+				IsRead:       false,
+			})
+		}
 
 		return c.JSON(fiber.Map{
 			"success": true,
@@ -297,7 +339,7 @@ func UpdateOrderStatus(db *gorm.DB) fiber.Handler {
 }
 
 // DELETE /api/orders/:id -> delete an order from PostgreSQL
-func DeleteOrder(db *gorm.DB) fiber.Handler {
+func DeleteOrder(db *gorm.DB, hub *realtime.NotificationHub) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		rawID := strings.TrimSpace(c.Params("id"))
 		var order models.Order
@@ -326,6 +368,19 @@ func DeleteOrder(db *gorm.DB) fiber.Handler {
 				"error":   "failed to delete order",
 			})
 		}
+
+		publishOrderNotification(db, hub, models.Notification{
+			Type:         "order_deleted",
+			Title:        "Order Deleted",
+			Message:      fmt.Sprintf("Order %s (%s) was removed", order.OrderID, order.CustomerName),
+			OrderID:      order.OrderID,
+			OrderDBID:    order.ID,
+			CustomerName: order.CustomerName,
+			TotalAmount:  order.TotalAmount,
+			Currency:     order.Currency,
+			Status:       "cancelled",
+			IsRead:       false,
+		})
 
 		return c.JSON(fiber.Map{
 			"success": true,

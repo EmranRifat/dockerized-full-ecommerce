@@ -12,6 +12,7 @@ import (
 	"go-fiber-api/database"
 	"go-fiber-api/logger"
 	"go-fiber-api/middleware"
+	"go-fiber-api/realtime"
 	"go-fiber-api/routes"
 	"go-fiber-api/security"
 
@@ -54,12 +55,11 @@ func main() {
 		cfg.RedisPassword,
 		cfg.RedisDB,
 	); err != nil {
-		log.Fatal("Redis connection failed:", err)
+		log.Printf("⚠️ Redis unavailable at %s (%v) — continuing without Redis cache", cfg.RedisAddr, err)
+	} else {
+		defer cache.Close()
+		log.Println("Redis connected successfully")
 	}
-
-	defer cache.Close()
-
-	log.Println("Redis connected successfully")
 	// Auto migrate
 
 	// Setup HTML Engine
@@ -110,7 +110,12 @@ func main() {
 		return c.JSON(fiber.Map{"db": "ok"})
 	})
 
-	routes.ManageRoutes(app, jwtm, db, cache.Client)
+	// Socket.IO Real-Time Notification Hub
+	notificationHub := realtime.NewNotificationHub()
+	defer notificationHub.Close()
+	notificationHub.Mount(app)
+
+	routes.ManageRoutes(app, jwtm, db, cache.Client, notificationHub)
 
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	logger.Success(fmt.Sprintf("🚀Server is running at http://localhost%s", addr))

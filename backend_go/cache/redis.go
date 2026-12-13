@@ -11,11 +11,12 @@ var Client *redis.Client
 
 func Connect(addr, password string, db int) error {
 	Client = redis.NewClient(&redis.Options{
-		Addr:         addr,
-		Password:     password,
-		DB:           db,
-		PoolSize:     10,
-		MinIdleConns: 2,
+		Addr:        addr,
+		Password:    password,
+		DB:          db,
+		PoolSize:    10,
+		DialTimeout: 2 * time.Second,
+		MaxRetries:  1,
 	})
 
 	ctx, cancel := context.WithTimeout(

@@ -12,6 +12,7 @@ func autoMigrate() error {
 		&models.User{},
 		&models.Product{},
 		&models.Order{},
+		&models.Notification{},
 		&models.Weather{},
 		&models.APILog{},
 	}

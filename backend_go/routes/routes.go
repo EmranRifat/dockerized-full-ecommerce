@@ -5,6 +5,7 @@ import (
 	"go-fiber-api/controllers"
 	"go-fiber-api/handlers"
 	"go-fiber-api/middleware"
+	"go-fiber-api/realtime"
 	"go-fiber-api/security"
 
 	"github.com/gofiber/fiber/v2"
@@ -13,7 +14,7 @@ import (
 )
 
 
-func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisClient *redis.Client) {
+func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisClient *redis.Client, hub *realtime.NotificationHub) {
 	
 	api := app.Group("/api")
 	// Auth (public)
@@ -36,9 +37,16 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisC
 	// Orders (PUBLIC)
 	api.Get("/orders", handlers.GetAllOrders(db))
 	api.Get("/orders/:id", handlers.GetOrderByID(db))
-	api.Post("/orders", handlers.CreateOrder(db))
-	api.Patch("/orders/:id", handlers.UpdateOrderStatus(db))
-	api.Delete("/orders/:id", handlers.DeleteOrder(db))
+	api.Post("/orders", handlers.CreateOrder(db, hub))
+	api.Patch("/orders/:id", handlers.UpdateOrderStatus(db, hub))
+	api.Delete("/orders/:id", handlers.DeleteOrder(db, hub))
+
+	// Real-time Order Notifications
+	api.Get("/notifications", handlers.GetNotifications(db))
+	api.Patch("/notifications/read-all", handlers.MarkAllNotificationsRead(db, hub))
+	api.Patch("/notifications/:id/read", handlers.MarkNotificationRead(db, hub))
+	api.Delete("/notifications", handlers.ClearNotifications(db, hub))
+	api.Delete("/notifications/:id", handlers.DeleteNotification(db, hub))
 
 	// -------- Weather (public) --------
 	api.Get("/weather",                    controllers.ListWeatherDB(db))          // list + filters
