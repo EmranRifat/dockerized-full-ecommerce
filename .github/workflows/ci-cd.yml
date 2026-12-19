@@ -14,7 +14,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: ./backend_go
 
     steps:
       - name: Checkout code
@@ -23,15 +23,14 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          go-version-file: backend_go/go.mod
+          cache-dependency-path: backend_go/go.sum
 
       - name: Install dependencies
         run: go mod download
 
       - name: Check formatting
-        run: |
-          test -z "$(gofmt -l .)"
+        run: test -z "$(gofmt -l .)"
 
       - name: Run tests
         run: go test ./...
@@ -45,7 +44,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./frontend
+        working-directory: ./ecommerce_frontend
 
     steps:
       - name: Checkout code
@@ -56,7 +55,7 @@ jobs:
         with:
           node-version: 20
           cache: yarn
-          cache-dependency-path: frontend/yarn.lock
+          cache-dependency-path: ecommerce_frontend/yarn.lock
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile
