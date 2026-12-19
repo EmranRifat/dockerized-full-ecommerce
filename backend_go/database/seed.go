@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"go-fiber-api/logger"
 	"go-fiber-api/models"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"os"
 	"path/filepath"
 	"time"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
-
 
 // SeedData seeds the database with initial data from JSON files
 func SeedData(db *gorm.DB) error {
@@ -37,8 +36,6 @@ func SeedData(db *gorm.DB) error {
 	logger.Success("✅ Database seeding completed successfully")
 	return nil
 }
-
-
 
 // SeedProductsFromJSON reads products from assets/product.json and seeds them
 func SeedProductsFromJSON(db *gorm.DB) error {
@@ -146,8 +143,6 @@ func SeedProductsFromJSON(db *gorm.DB) error {
 	return nil
 }
 
-
-
 // SeedOrdersFromJSON reads orders from json_data/order.json and seeds them
 func SeedOrdersFromJSON(db *gorm.DB) error {
 	logger.Success("📋 Seeding orders from JSON...")
@@ -161,7 +156,7 @@ func SeedOrdersFromJSON(db *gorm.DB) error {
 		logger.Info(fmt.Sprintf("Orders already seeded (%d records), skipping...", count))
 		return nil
 	}
-		
+
 	// Read JSON file
 	projectRoot, err := os.Getwd()
 	if err != nil {
@@ -199,7 +194,7 @@ func SeedOrdersFromJSON(db *gorm.DB) error {
 			logger.Error(fmt.Sprintf("Failed to parse timestamp for order %s", o.OrderID), err)
 			createdAt = time.Now()
 		}
- 
+
 		orders[i] = models.Order{
 			OrderID:      o.OrderID,
 			CustomerName: o.CustomerName,
@@ -222,9 +217,6 @@ func SeedOrdersFromJSON(db *gorm.DB) error {
 	return nil
 }
 
-
-
- 
 // SeedWeatherFromJSON reads json_data/weather.json and seeds rows.
 func SeedWeatherFromJSON(db *gorm.DB) error {
 	logger.Success("📋 Seeding Weather from JSON...")
@@ -290,8 +282,6 @@ func SeedWeatherFromJSON(db *gorm.DB) error {
 	return nil
 }
 
-
-
 // parseTimestamp parses various timestamp formats
 func parseTimestamp(timestamp string) (time.Time, error) {
 	// Try RFC3339 format first (e.g., "2025-02-10T14:10:00Z")
@@ -308,7 +298,6 @@ func parseTimestamp(timestamp string) (time.Time, error) {
 		"2006-01-02 15:04",
 		"2006-01-02",
 	}
-	
 
 	for _, format := range formats {
 		t, err := time.Parse(format, timestamp)

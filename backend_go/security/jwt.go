@@ -14,15 +14,12 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-
 // JWTManager signs and verifies JWTs.
 type JWTManager struct {
 	secret []byte
 	ttl    time.Duration
 	iss    string
 }
-
-
 
 // NewJWTManager creates a signer/verifier.
 // `hours` is the token lifetime (defaults to 72 if <= 0).
@@ -33,11 +30,9 @@ func NewJWTManager(secret string, hours int) *JWTManager {
 	return &JWTManager{
 		secret: []byte(secret),
 		ttl:    time.Duration(hours) * time.Hour,
-		iss:    "go-fiber-api", 		
+		iss:    "go-fiber-api",
 	}
 }
-
-
 
 // Sign creates a JWT for the given user id + email.
 func (j *JWTManager) Sign(userID int, email string) (string, error) {
@@ -45,17 +40,15 @@ func (j *JWTManager) Sign(userID int, email string) (string, error) {
 	claims := &Claims{
 		Email: email,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   fmt.Sprint(userID),            // user id as string
-			Issuer:    j.iss,                         // issuer
-			IssuedAt:  jwt.NewNumericDate(now),       // iat
-			ExpiresAt: jwt.NewNumericDate(now.Add(j.ttl)), //exp  
+			Subject:   fmt.Sprint(userID),                 // user id as string
+			Issuer:    j.iss,                              // issuer
+			IssuedAt:  jwt.NewNumericDate(now),            // iat
+			ExpiresAt: jwt.NewNumericDate(now.Add(j.ttl)), //exp
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(j.secret)
 }
-
-
 
 // Parse verifies the token and returns its claims.
 func (j *JWTManager) Parse(tokenStr string) (*Claims, error) {

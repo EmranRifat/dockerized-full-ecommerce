@@ -5,7 +5,6 @@ import (
 	"go-fiber-api/models"
 )
 
-
 func autoMigrate() error {
 	// Migrate all models
 	models := []interface{}{
@@ -17,8 +16,6 @@ func autoMigrate() error {
 		&models.APILog{},
 	}
 
-
-
 	for _, model := range models {
 		if err := DB.AutoMigrate(model); err != nil {
 			return fmt.Errorf("failed to migrate %T: %w", model, err)
@@ -26,5 +23,5 @@ func autoMigrate() error {
 	}
 
 	return nil
-	
+
 }

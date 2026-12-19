@@ -7,13 +7,13 @@ type Config struct {
 	JWTExpiresHours int
 
 	// DB
-	DBHost    string
-	DBPort    string
-	DBUser    string
+	DBHost     string
+	DBPort     string
+	DBUser     string
 	DBPassword string
-	DBName    string
-	DBSSLMode string
-	DBTZ      string
+	DBName     string
+	DBSSLMode  string
+	DBTZ       string
 
 	// Redis
 	RedisAddr     string

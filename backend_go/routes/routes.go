@@ -13,14 +13,13 @@ import (
 	"gorm.io/gorm"
 )
 
-
 func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisClient *redis.Client, hub *realtime.NotificationHub) {
-	
+
 	api := app.Group("/api")
 	// Auth (public)
 	api.Post("/auth/register", controllers.RegisterDB(db))
 	api.Post("/auth/login", controllers.LoginDB(jwtm, db))
-	
+
 	// Products (PUBLIC)
 	api.Get("/product", controllers.ListProductsWithRedisCache(db, redisClient))
 
@@ -49,8 +48,8 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisC
 	api.Delete("/notifications/:id", handlers.DeleteNotification(db, hub))
 
 	// -------- Weather (public) --------
-	api.Get("/weather",                    controllers.ListWeatherDB(db))          // list + filters
-	api.Get("/weather/:id",                controllers.GetWeatherByIDDB(db))       // by numeric ID
+	api.Get("/weather", controllers.ListWeatherDB(db))                             // list + filters
+	api.Get("/weather/:id", controllers.GetWeatherByIDDB(db))                      // by numeric ID
 	api.Get("/weather/division/:division", controllers.GetWeatherByDivisionDB(db)) // by division name
 
 	// -------- API Request/Response Logs --------
@@ -59,7 +58,6 @@ func ManageRoutes(app *fiber.App, jwtm *security.JWTManager, db *gorm.DB, redisC
 	api.Delete("/logs", handlers.ClearAPILogs(db))
 	api.Delete("/logs/:id", handlers.DeleteAPILog(db))
 
-	
 	// Who am I (protected)
 	api.Get("/me", middleware.Protect(jwtm), func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{

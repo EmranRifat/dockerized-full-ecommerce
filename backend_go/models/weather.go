@@ -1,7 +1,7 @@
 package models
 
 import "time"
-	
+
 type Weather struct {
 	ID           uint      `json:"id" gorm:"primaryKey"`
 	Division     string    `json:"division" gorm:"size:100;not null;uniqueIndex:ux_weather_division"`

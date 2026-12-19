@@ -29,13 +29,13 @@ func publishOrderNotification(db *gorm.DB, hub *realtime.NotificationHub, notif 
 }
 
 type createOrderItemInput struct {
-	ID            string `json:"id"`
-	ProductID     string `json:"productId"`
-	Slug          string `json:"slug"`
-	Name          string `json:"name"`
+	ID            string  `json:"id"`
+	ProductID     string  `json:"productId"`
+	Slug          string  `json:"slug"`
+	Name          string  `json:"name"`
 	Price         float64 `json:"price"`
-	Image         string `json:"image"`
-	SelectedSize  string `json:"selectedSize"`
+	Image         string  `json:"image"`
+	SelectedSize  string  `json:"selectedSize"`
 	SelectedColor struct {
 		Name string `json:"name"`
 		Hex  string `json:"hex"`

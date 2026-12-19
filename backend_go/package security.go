@@ -9,7 +9,7 @@ import (
 
 type Claims struct {
 	Email string `json:"email"`
-	jwt.RegisteredClaims 
+	jwt.RegisteredClaims
 }
 
 type JWTManager struct {

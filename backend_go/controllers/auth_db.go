@@ -20,13 +20,11 @@ var (
 	nextUserID = 1
 )
 
-
 func normalizeEmail(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }
 
-
- // POST /api/auth/register (DB)
+// POST /api/auth/register (DB)
 func RegisterDB(db *gorm.DB) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 
@@ -82,11 +80,9 @@ func RegisterDB(db *gorm.DB) fiber.Handler {
 	}
 }
 
-
- 
 // POST /api/auth/login  (DB-backed)
 func LoginDB(jwtm *security.JWTManager, db *gorm.DB) fiber.Handler {
-	return func(c *fiber.Ctx) error { 
+	return func(c *fiber.Ctx) error {
 		var in types.LoginInput
 		if err := c.BodyParser(&in); err != nil {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid body"})
@@ -121,13 +117,13 @@ func LoginDB(jwtm *security.JWTManager, db *gorm.DB) fiber.Handler {
 		// 	"last_login_at": time.Now(),
 		// 	"login_count":   gorm.Expr("login_count + 1"),
 		// }).Error
-		
+
 		// 5) return token + public user info
 		return c.JSON(fiber.Map{
 			"token": tok,
-			"user":  fiber.Map{
-				"id": u.ID, 
-				"name": u.Name, 
+			"user": fiber.Map{
+				"id":    u.ID,
+				"name":  u.Name,
 				"email": u.Email,
 				"role":  u.Role,
 			},

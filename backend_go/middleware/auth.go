@@ -8,9 +8,8 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-
 func Protect(jwtm *security.JWTManager) fiber.Handler {
-	
+
 	return func(c *fiber.Ctx) error {
 		h := c.Get("Authorization")
 		if h == "" || !strings.HasPrefix(h, "Bearer ") {
