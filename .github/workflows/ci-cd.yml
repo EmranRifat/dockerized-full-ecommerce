@@ -38,6 +38,9 @@ jobs:
       - name: Build backend
         run: go build ./...
 
+ 
+ 
+ 
   frontend:
     name: Next.js Frontend CI
     runs-on: ubuntu-latest
@@ -54,8 +57,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: yarn
-          cache-dependency-path: ecommerce_frontend/yarn.lock
+
+      - name: Enable Corepack
+        run: corepack enable
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile

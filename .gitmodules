@@ -1,0 +1,3 @@
+[submodule "ecommerce_frontend"]
+	path = ecommerce_frontend
+	url = https://github.com/EmranRifat/Frontend_winterCloth.git
